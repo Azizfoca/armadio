@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f1b2e">
+  <title>Armadio</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css?v=7">
+  <!-- A ogni modifica cambia v=7 ovunque qui sotto e il numero di CACHE in sw.js: così arriva il codice nuovo. -->
+  <script type="importmap">{"imports":{"./js/db.js":"./js/db.js?v=7","./js/immagini.js":"./js/immagini.js?v=7","./js/google.js":"./js/google.js?v=7","./js/avatar.js":"./js/avatar.js?v=7","./js/guida.js":"./js/guida.js?v=7","./js/scelta.js":"./js/scelta.js?v=7"}}</script>
+</head>
+<body>
+  <header><h1 id="titolo">Armadio</h1><div id="azione"></div><button id="aiuto" aria-label="Come si usa">?</button></header>
+  <main id="vista"></main>
+  <nav id="tab">
+    <button data-v="armadio"><b>👕</b>Armadio</button>
+    <button data-v="prova"><b>🧍</b>Prova</button>
+    <button data-v="calendario"><b>📅</b>Calendario</button>
+    <button data-v="amici"><b>💬</b>Amici</button>
+    <button data-v="io"><b>⚙️</b>Io</button>
+  </nav>
+  <dialog id="foglio"></dialog>
+  <div id="avviso" hidden></div>
+  <script type="module" src="js/app.js?v=7"></script>
+</body>
+</html>
