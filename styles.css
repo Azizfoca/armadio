@@ -58,7 +58,9 @@ button:focus-visible,.btn:focus-within,a:focus-visible{outline:3px solid var(--a
 .inizio button.tappa{display:flex;width:100%;gap:12px;align-items:center;text-align:left;margin-top:8px}
 .tappa small{display:block;color:var(--mut)}.fatto.no{background:none;border:2px solid var(--line);color:var(--mut)}
 .mini{display:flex;gap:10px;overflow-x:auto;padding:10px 0}.mini div{flex:0 0 112px;font-size:12px;text-align:center}.mini img{width:112px;height:140px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:10px}.mini button{width:100%;padding:8px;margin-top:6px}
-.fila{display:flex;gap:10px;align-items:center;margin-top:8px}.fila img{width:58px;height:58px;object-fit:cover;border-radius:10px;background:var(--line)}.fila div{flex:1;min-width:0}.fila input{margin-bottom:5px}
+.fila{display:flex;gap:10px;align-items:center;margin-top:8px}.fila img{width:58px;height:58px;object-fit:cover;border-radius:10px;background:var(--line)}.fila div{flex:1;min-width:0}.fila input{margin-bottom:5px}.fila select{margin-bottom:5px}
 .passo h5{font-size:15px;margin:16px 0 6px}.testo p{user-select:text}
 .aiuti{border:1px solid var(--line);border-radius:12px;padding:0 12px;margin:12px 0;background:var(--bg);line-height:1.5}.aiuti summary{cursor:pointer;padding:12px 0;font-weight:600}
 .card>ul{padding-left:20px;margin:6px 0 12px;line-height:1.5}
+.consiglio{background:var(--card);border:1px solid var(--acc);border-radius:14px;padding:12px;margin:12px 0}.consiglio .riga{margin-top:10px}.consiglio .nota{font-size:13px}.consiglio>button{width:100%}
+.idea{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px}.idea .chip{white-space:normal}.idea .chip:not([data-no]){border-color:var(--acc)}

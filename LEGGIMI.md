@@ -29,6 +29,8 @@ Per tutto questo serve pubblicarla su un indirizzo https.
 Il tasto «?» in alto apre la guida (testi in `js/guida.js`): foto, sfondo, outfit, messaggi pronti per Gemini.
 «Prova» → «Vestimi con Gemini» prepara la foto come in Prova, le foto separate o i capi affiancati, più il testo. Il risultato si ricarica come outfit.
 «Armadio» → «Tante foto» carica più capi insieme, anche di tipi diversi.
+Il riquadro «💡» consiglia tipo, nome e colore (`js/riconosci.js`, `js/colore.js`, `js/vocabolario.js`): cambia i campi solo se accetti.
+Il modello è Marqo FashionSigLIP (Apache 2.0), circa 60 MB scaricati al primo uso; le foto restano sul dispositivo.
 «Cosa mi metto?» guarda tempo, occasione, colori e ultimo uso (`js/scelta.js`).
 
 ## API Google (spente)
