@@ -81,7 +81,7 @@ document.addEventListener('click', e => {
 });
 
 function apriGuida() {
-  apri(guida());
+  apri(guida() + `<div class="riga" style="margin-top:14px">${window.Benvenuto?.tasti('cresci') || ''}</div>`);
   foglio.querySelector('[data-gia]').onclick = () => nuovoOutfit([]);
   foglio.querySelectorAll('[data-vai]').forEach(b => b.onclick = () => { chiudi(); vai(b.dataset.vai); });
 }
@@ -125,8 +125,8 @@ async function armadio() {
   const tappe = [
     ['foto', !!p.foto, 'La tua foto', 'Figura intera, di fronte'],
     ['capi', capi.length >= 5, 'I primi 5 vestiti', capi.length ? `Ne hai ${capi.length}` : '2 sopra, 2 pantaloni, 1 paio di scarpe'],
-    ['outfit', outfit.length > 0, 'Il primo outfit', 'Scegli i capi e fatti vestire da Gemini']];
-  const inizio = tappe.every(t => t[1]) ? '' : `<div class="card inizio"><h2>Per iniziare</h2>
+    ['outfit', outfit.length > 0, 'Il primo outfit', 'Scegli i vestiti e guarda come ti stanno']];
+  const inizio = tappe.every(t => t[1]) ? '' : `<div class="card inizio"><h2>Per iniziare</h2><p style="margin-top:6px">Fotografa i tuoi vestiti, poi provali sulla tua foto.</p>
     ${tappe.map(([k, ok, t, s], i) => `<button class="tappa" data-tappa="${k}"><span class="fatto ${ok ? '' : 'no'}">${ok ? '✓' : i + 1}</span><span>${t}<small>${ok ? 'Fatto' : s}</small></span></button>`).join('')}
     <p style="margin-top:12px"><button class="primo" id="leggi" style="width:100%">Come fare foto che vengono bene</button></p></div>`;
   const daCopiare = capi.length - (ultimaCopia()?.n || 0);

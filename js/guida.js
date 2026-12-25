@@ -79,7 +79,7 @@ ${PROMPT_CAPI}
 <button data-vai="prova">Vai a Prova</button></section>
 
 <section class="passo"><h4><b>5</b>Vestiti con Gemini</h4>
-<p>Serve l'app Gemini con il tuo account. Va bene anche quello gratis, che ha un limite di immagini.</p>
+<p>Gemini è l'AI di Google: può farti vedere i vestiti addosso come in una foto vera. Serve la sua app con il tuo account. Va bene anche quello gratis, che ha un limite di immagini.</p>
 <ol><li>In «Prova» scegli i capi e tocca «Vestimi con Gemini».</li>
 <li>Parti da <b>Come in Prova</b>: è la tua foto con i vestiti già appoggiati sopra, una sola immagine da mandare. Mandala dal tasto, non con uno screenshot: se la testa resta fuori, Gemini si inventa il viso.</li>
 <li>Manda la foto a Gemini e incolla il prompt, che trovi già scritto con i nomi dei tuoi capi.</li>
