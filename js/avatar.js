@@ -1,6 +1,6 @@
 // Disegna l'avatar (la tua foto scontornata, o un manichino) con i capi sopra.
 export const W = 600, H = 900;
-const ORDINE = ['pantaloni', 'scarpe', 'vestito', 'maglia', 'camicia', 'felpa', 'giacca', 'accessorio'];
+const ORDINE = ['pantaloni', 'scarpe', 'vestito', 'maglia', 'camicia', 'maglione', 'felpa', 'giacca', 'accessorio'];
 const BASE = {
   spalle: { x: 300, y: 215, w: 130 },
   fianchi: { x: 300, y: 450, w: 80 },
@@ -82,8 +82,8 @@ function posizione(capo, img, c) {
   const busto = f.y - s.y, rapporto = img.height / img.width;
   let w, h, cx = s.x, y, centro = 0.5;
   switch (capo.categoria) {
-    case 'maglia': case 'camicia': case 'felpa': case 'giacca': {
-      const largo = { maglia: 1.18, camicia: 1.2, felpa: 1.32, giacca: 1.38 }[capo.categoria];
+    case 'maglia': case 'camicia': case 'maglione': case 'felpa': case 'giacca': {
+      const largo = { maglia: 1.18, camicia: 1.2, maglione: 1.28, felpa: 1.32, giacca: 1.38 }[capo.categoria];
       // Il busto del capo (sotto le maniche) deve coprire il busto della persona.
       const m = misura(img, 0.72, true);
       centro = m.c;

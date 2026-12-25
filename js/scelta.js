@@ -37,10 +37,12 @@ export function scegli(capi, { tempo, occasione, oggi, caso = Math.random }) {
     const intero = caso() < (formale ? 0.4 : 0.1) && uno('vestito');
     const set = intero ? [intero] : [uno('maglia', 'camicia'), uno('pantaloni')];
     if (tempo === 'freddo') {
-      if (!intero && occasione !== 'elegante' && caso() < 0.7) set.push(uno('felpa'));
+      if (!intero && occasione !== 'elegante' && caso() < 0.7) set.push(uno('felpa', 'maglione'));
+      // Il maglione sta bene anche da elegante, la felpa no.
+      if (!intero && occasione === 'elegante' && caso() < 0.4) set.push(uno('maglione'));
       if (!intero || caso() < 0.5) set.push(uno('giacca'));
     }
-    if (tempo === 'mezza' && !intero) set.push(occasione === 'elegante' ? uno('giacca') : uno('felpa', 'giacca'));
+    if (tempo === 'mezza' && !intero) set.push(occasione === 'elegante' ? uno('giacca', 'maglione') : uno('felpa', 'maglione', 'giacca'));
     set.push(uno('scarpe'));
     const l = set.filter(Boolean);
     if (!l.length) continue;
@@ -61,7 +63,7 @@ export function scegli(capi, { tempo, occasione, oggi, caso = Math.random }) {
 // Dal nome del file prova a capire il tipo di capo.
 export function tipoDaNome(nome) {
   const n = nome.toLowerCase();
-  const r = [[/pantal|jeans|short|bermuda/, 'pantaloni'], [/camic|shirt(?!.*t-shirt)/, 'camicia'], [/felp|hoodie|maglion/, 'felpa'],
+  const r = [[/pantal|jeans|short|bermuda/, 'pantaloni'], [/camic|shirt(?!.*t-shirt)/, 'camicia'], [/maglion|cardigan|pullover|dolcevita|lupetto/, 'maglione'], [/felp|hoodie/, 'felpa'],
     [/giacc|giubb|cappott|piumin/, 'giacca'], [/scarp|sneaker|stival/, 'scarpe'], [/complet/, 'vestito'], [/cintur|cappell|orolog|sciarp/, 'accessorio']];
   if (/magli(?!on)|t-?shirt|polo/.test(n)) return 'maglia';
   return r.find(([e]) => e.test(n))?.[1] || '';

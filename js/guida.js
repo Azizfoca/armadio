@@ -63,6 +63,7 @@ ${PROMPT_TUA}
 <li>Sfondo di un solo colore, diverso dal capo: una maglietta bianca su un lenzuolo bianco non si distingue.</li>
 <li>Luce del giorno, niente flash, foto dritta dall'alto o di fronte.</li>
 <li>Bottoni chiusi e maniche leggermente aperte. Le scarpe insieme, tutte e due.</li>
+<li>Tocca «💡 Consigliami tipo e colore»: propone lui, tu accetti o cambi. La prima volta scarica circa 60 MB, poi è automatico.</li>
 <li>Scrivi un nome chiaro, come «Maglietta bianca»: finisce nel prompt per Gemini.</li></ul>
 <h5>Vuoi sistemarli?</h5>
 ${PROMPT_CAPI}

@@ -3,12 +3,13 @@ import * as foto from './immagini.js';
 import * as google from './google.js';
 import { disegna, W, H } from './avatar.js';
 import { guida, aiutoTua, aiutoCapi, TESTI, testoProva, testoUna, testoSeparate } from './guida.js';
+import * as riconosci from './riconosci.js';
 import { scegli, tempoDi, occasioneDi, tipoDaNome, TEMPO, OCCASIONI } from './scelta.js';
 
 // Le API di Google sono spente: metti true per rivedere la chiave e i tasti automatici.
 const API = false;
 
-const CATEGORIE = { maglia: 'Maglie', camicia: 'Camicie', felpa: 'Felpe', giacca: 'Giacche', pantaloni: 'Pantaloni', vestito: 'Completi', scarpe: 'Scarpe', accessorio: 'Accessori' };
+const CATEGORIE = { maglia: 'Maglie', camicia: 'Camicie', maglione: 'Maglioni', felpa: 'Felpe', giacca: 'Giacche', pantaloni: 'Pantaloni', vestito: 'Completi', scarpe: 'Scarpe', accessorio: 'Accessori' };
 const STATI = { pulito: '✨ Pulito', lavare: '🧺 Da lavare', altro: '📦 Altro' };
 const TAG = ['elegante', 'casual', 'sportivo', 'lavoro', 'sera', 'estate', 'inverno', 'mezza stagione', 'preferito'];
 
@@ -217,7 +218,7 @@ function sceltaFoto(el, alPronta, capo = false) {
 
 function modificaCapo(capo) {
   const c = capo ? { ...capo, tag: [...capo.tag] } : { id: db.nuovoId(), nome: '', categoria: 'maglia', colore: '', stato: 'pulito', tag: [], usi: 0, creato: oggi() };
-  apri(`<h2>${capo ? 'Modifica capo' : 'Nuovo capo'}</h2><div id="sf"></div>${aiutoCapi()}
+  apri(`<h2>${capo ? 'Modifica capo' : 'Nuovo capo'}</h2><div id="sf"></div><div id="consiglio"></div>${aiutoCapi()}
     <label>Nome</label><input id="nome" value="${esc(c.nome)}" placeholder="es. Camicia bianca">
     <label>Tipo</label><select id="categoria">${Object.entries(CATEGORIE).map(([k, v]) => `<option value="${k}" ${k === c.categoria ? 'selected' : ''}>${v}</option>`).join('')}</select>
     <label>Colore</label><input id="colore" value="${esc(c.colore)}">
@@ -228,9 +229,17 @@ function modificaCapo(capo) {
     ${capo ? `<p style="margin:12px 0">Indossato ${c.usi} volte${c.ultimo ? `, l'ultima ${data(c.ultimo)}` : ''}</p>
       <h3>L'ho messo oggi</h3><div class="riga"><button id="usato">È ancora pulito</button><button id="usatoLava">🧺 Da lavare</button><button class="pericolo" id="via">Elimina</button></div>` : ''}
     <p style="margin-top:14px"><button class="primo" id="ok" style="width:100%">Salva</button></p>`);
-  const sf = sceltaFoto(foglio.querySelector('#sf'), b => { c.foto = b; }, true);
-  if (capo) sf.mostraEsistente(capo.foto);
   const q = s => foglio.querySelector(s);
+  const consiglio = mostraConsiglio(q('#consiglio'), {
+    uguale: r => r.categoria === q('#categoria').value && r.colore === q('#colore').value.trim().toLowerCase(),
+    accetta: r => {
+      if (r.categoria) q('#categoria').value = r.categoria;
+      if (r.colore) q('#colore').value = r.colore;
+      if (r.nome && !q('#nome').value.trim()) q('#nome').value = r.nome;
+    }
+  });
+  const sf = sceltaFoto(q('#sf'), b => { c.foto = b; if (b) consiglio(b, b !== capo?.foto); }, true);
+  if (capo) sf.mostraEsistente(capo.foto);
   const campi = () => { c.nome = q('#nome').value.trim(); c.categoria = q('#categoria').value; c.colore = q('#colore').value.trim(); c.nota = c.stato === 'altro' ? q('#nota').value.trim() : ''; };
   const disegnaChips = () => {
     q('#stati').innerHTML = chips(Object.entries(STATI), [c.stato], 's');
@@ -269,23 +278,106 @@ function modificaCapo(capo) {
   }
 }
 
+// Il riquadro 💡: propone, e cambia i campi solo se la persona tocca un consiglio.
+function mostraConsiglio(el, { accetta, uguale }) {
+  let giro = 0;
+  return async (blob, subito) => {
+    const n = ++giro, vecchio = () => n !== giro || !el.isConnected;
+    const riquadro = html => { el.innerHTML = `<div class="consiglio">${html}</div>`; };
+    const chiedi = () => {
+      riquadro(`<button data-vaiai>💡 Consigliami tipo e colore</button>${riconosci.acceso() ? '' : `<p class="nota">La prima volta scarica ${riconosci.PESO}: meglio col Wi-Fi. La foto resta sul telefono.</p>`}`);
+      el.querySelector('[data-vaiai]').onclick = guarda;
+    };
+    const proponi = (titolo, voci) => {
+      riquadro(`<b>💡 ${titolo}</b><div class="riga">${voci.map((v, i) => `<button data-si="${i}" class="${i ? '' : 'primo'}">${i || voci.length > 1 ? '' : '✓ '}${esc(v.etichetta)}</button>`).join('')}<button data-no>${voci.length > 1 ? 'Nessuno' : 'No'}</button></div>`);
+      el.querySelectorAll('[data-si]').forEach(b => b.onclick = () => { accetta(voci[b.dataset.si]); el.innerHTML = ''; });
+      el.querySelector('[data-no]').onclick = () => { el.innerHTML = ''; };
+    };
+    const guarda = async () => {
+      riquadro('<span role="status">💡 Guardo che capo è…</span>');
+      try {
+        const r = await riconosci.consiglia(blob, p => { if (!vecchio()) riquadro(`<span role="status">💡 Scarico quello che serve: ${p}%</span>`); });
+        if (vecchio()) return;
+        const voci = r.scelte.slice(0, r.sicuro ? 1 : 2).map(s => ({ ...s, colore: r.colore, etichetta: s.nome }));
+        if (r.sicuro && uguale(voci[0])) { el.innerHTML = ''; return; }
+        proponi(r.sicuro ? 'Secondo me è:' : 'Non sono sicuro. È uno di questi?', voci);
+      } catch (e) {
+        console.error(e);
+        if (vecchio()) return;
+        // Senza modello resta il colore, che non ha bisogno di internet.
+        const colore = await riconosci.colore(blob).catch(() => '');
+        if (vecchio()) return;
+        if (colore) proponi('Il tipo ora non riesco a riconoscerlo (serve internet). Il colore mi sembra:', [{ colore, etichetta: colore }]);
+        else riquadro('<span>Non riesco a riconoscerlo: scegli tu tipo e colore.</span>');
+      }
+    };
+    if (subito && riconosci.acceso()) guarda(); else chiedi();
+  };
+}
+
 function tanteFoto() {
-  apri(`<h2>Carica tante foto</h2><p style="margin:6px 0">Selezionale tutte insieme, anche di tipi diversi. Un capo per foto. Il tipo lo scegli nel passaggio dopo.</p>
+  apri(`<h2>Carica tante foto</h2><p style="margin:6px 0">Selezionale tutte insieme, anche di tipi diversi. Un capo per foto. Nel passaggio dopo ti consiglio tipo e colore, e decidi tu.</p>
     <label class="btn primo" style="width:100%">🖼️ Scegli le foto<input type="file" id="molte" accept="image/*" multiple></label>${aiutoCapi()}`);
   foglio.querySelector('#molte').onchange = e => { if (e.target.files.length) tipiFoto([...e.target.files]); };
 }
 
-// Per ogni foto: nome e tipo, già proposti quando il nome del file aiuta.
+// Per ogni foto: nome, tipo e colore, con un consiglio da accettare o ignorare.
 function tipiFoto(file) {
   const voci = file.map(f => ({ f, tipo: tipoDaNome(f.name) }));
   const opz = sel => `<option value="">Che cos’è?</option>${Object.entries(CATEGORIE).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('')}`;
   apri(`<h2>${file.length === 1 ? '1 foto' : file.length + ' foto'}</h2>
+    <div id="consigli" class="consiglio"></div>
     <label>Metti lo stesso tipo a quelle ancora vuote</label><select id="tutte">${opz('')}</select>
-    <div>${voci.map((v, i) => `<div class="fila"><img src="${url(v.f)}" alt=""><div><input data-nome="${i}" placeholder="Nome, es. Maglietta bianca" aria-label="Nome della foto ${i + 1}"><select data-tipo="${i}" aria-label="Tipo della foto ${i + 1}">${opz(v.tipo)}</select></div></div>`).join('')}</div>
+    <div>${voci.map((v, i) => `<div class="fila"><img src="${url(v.f)}" alt=""><div><input data-nome="${i}" placeholder="Nome, es. Maglietta bianca" aria-label="Nome della foto ${i + 1}"><select data-tipo="${i}" aria-label="Tipo della foto ${i + 1}">${opz(v.tipo)}</select><input data-colore="${i}" placeholder="Colore" aria-label="Colore della foto ${i + 1}"><div data-idea="${i}"></div></div></div>`).join('')}</div>
     <h3>Sfondo</h3><div class="chips va">${chips([['si', 'Togli lo sfondo'], ['no', 'Lascia com’è']], ['si'], 'sf')}</div>
     <p style="margin-top:14px"><button class="primo" id="ok" style="width:100%">Metti nell’armadio</button></p>`);
   const q = s => foglio.querySelector(s), tipi = [...foglio.querySelectorAll('[data-tipo]')];
   let togli = true;
+  // Consigli: uno alla volta, così il telefono non si blocca.
+  const idee = new Map(), pannello = q('#consigli');
+  const campo = (k, i) => q(`[data-${k}="${i}"]`);
+  const accetta = (i, s) => {
+    campo('tipo', i).value = s.categoria;
+    if (s.colore) campo('colore', i).value = s.colore;
+    if (!campo('nome', i).value.trim()) campo('nome', i).value = s.nome;
+    chiudiIdea(i);
+  };
+  const chiudiIdea = i => { idee.delete(i); campo('idea', i).innerHTML = ''; tasti(); };
+  let finito = false;
+  const tasti = () => {
+    const sicure = [...idee].filter(([, r]) => r.sicuro);
+    if (!finito) return;
+    pannello.hidden = !idee.size;
+    pannello.innerHTML = sicure.length ? `<button class="primo" id="siTutti">✓ Accetta ${sicure.length === 1 ? 'il consiglio sicuro' : `i ${sicure.length} consigli sicuri`}</button>` : '<span>Restano solo consigli incerti: scegli tu.</span>';
+    if (sicure.length) q('#siTutti').onclick = () => sicure.forEach(([i, r]) => accetta(i, { ...r.scelte[0], colore: r.colore }));
+  };
+  const guardaTutte = async () => {
+    let errori = 0;
+    for (const i of voci.keys()) {
+      pannello.innerHTML = `<span role="status">💡 Guardo la foto ${i + 1} di ${voci.length}…</span>`;
+      try {
+        const r = await riconosci.consiglia(voci[i].f, p => { if (pannello.isConnected) pannello.innerHTML = `<span role="status">💡 Scarico quello che serve: ${p}%</span>`; });
+        if (!pannello.isConnected) return;
+        idee.set(i, r);
+        const l = r.scelte.slice(0, r.sicuro ? 1 : 2);
+        campo('idea', i).innerHTML = `<div class="idea">${r.sicuro ? '💡' : '💡 Forse:'} ${l.map((s, n) => `<button class="chip" data-si="${n}">${r.sicuro ? '✓ ' : ''}${esc(s.nome)}</button>`).join('')}<button class="chip" data-no aria-label="Ignora il consiglio">✕</button></div>`;
+        campo('idea', i).querySelectorAll('[data-si]').forEach(b => b.onclick = () => accetta(i, { ...l[b.dataset.si], colore: r.colore }));
+        campo('idea', i).querySelector('[data-no]').onclick = () => chiudiIdea(i);
+      } catch (e) {
+        console.error(e);
+        if (!pannello.isConnected) return;
+        // Se non parte il modello è inutile insistere su tutte le altre foto.
+        if (!riconosci.acceso() || ++errori > 2) { pannello.innerHTML = '<span>Non riesco a riconoscerli ora (serve internet): scegli tu i tipi.</span>'; return; }
+      }
+    }
+    finito = true;
+    tasti();
+  };
+  if (riconosci.acceso()) guardaTutte();
+  else {
+    pannello.innerHTML = `<button id="vaiai">💡 Consigliami tipo e colore</button><p class="nota">La prima volta scarica ${riconosci.PESO}: meglio col Wi-Fi. Le foto restano sul telefono.</p>`;
+    q('#vaiai').onclick = guardaTutte;
+  }
   foglio.querySelectorAll('[data-sf]').forEach(b => b.onclick = () => {
     togli = b.dataset.sf === 'si';
     foglio.querySelectorAll('[data-sf]').forEach(x => x.classList.toggle('on', x === b));
@@ -294,8 +386,9 @@ function tipiFoto(file) {
   q('#ok').onclick = async () => {
     const vuota = tipi.find(t => !t.value);
     if (vuota) { vuota.focus(); return avviso('Scegli il tipo di ogni foto'); }
-    voci.forEach((v, i) => { v.tipo = tipi[i].value; v.nome = q(`[data-nome="${i}"]`).value.trim(); });
+    voci.forEach((v, i) => { v.tipo = tipi[i].value; v.nome = campo('nome', i).value.trim(); v.colore = campo('colore', i).value.trim(); });
     chiudi();
+    if (togli) await riconosci.libera();
     const conta = {};
     (await db.tutti('capi')).forEach(c => { conta[c.categoria] = (conta[c.categoria] || 0) + 1; });
     let n = 0, interi = 0;
@@ -307,7 +400,7 @@ function tipiFoto(file) {
           try { b = await foto.ritaglia(await foto.sfondoAI(b)); } catch (err) { console.error(err); interi++; }
         }
         conta[v.tipo] = (conta[v.tipo] || 0) + 1;
-        await db.salva('capi', { id: db.nuovoId(), nome: v.nome || `${CATEGORIE[v.tipo]} ${conta[v.tipo]}`, categoria: v.tipo, colore: '', stato: 'pulito', tag: [], usi: 0, creato: oggi(), foto: b });
+        await db.salva('capi', { id: db.nuovoId(), nome: v.nome || `${CATEGORIE[v.tipo]} ${conta[v.tipo]}`, categoria: v.tipo, colore: v.colore, stato: 'pulito', tag: [], usi: 0, creato: oggi(), foto: b });
         n++;
       } catch (err) { console.error(err); }
     }
@@ -383,8 +476,8 @@ async function prova() {
     if (addosso.some(a => a.id === c.id)) addosso = addosso.filter(a => a.id !== c.id);
     else {
       // Un solo capo per tipo (tranne gli accessori); il vestito intero sostituisce sopra e sotto.
-      const via = { vestito: ['vestito', 'maglia', 'camicia', 'felpa', 'giacca', 'pantaloni'], maglia: ['maglia', 'camicia', 'vestito'], camicia: ['camicia', 'maglia', 'vestito'],
-        felpa: ['felpa', 'vestito'], giacca: ['giacca', 'vestito'], pantaloni: ['pantaloni', 'vestito'], accessorio: [] }[c.categoria] || [c.categoria];
+      const via = { vestito: ['vestito', 'maglia', 'camicia', 'maglione', 'felpa', 'giacca', 'pantaloni'], maglia: ['maglia', 'camicia', 'vestito'], camicia: ['camicia', 'maglia', 'vestito'],
+        maglione: ['maglione', 'felpa', 'vestito'], felpa: ['felpa', 'maglione', 'vestito'], giacca: ['giacca', 'vestito'], pantaloni: ['pantaloni', 'vestito'], accessorio: [] }[c.categoria] || [c.categoria];
       addosso = [...addosso.filter(a => !via.includes(a.categoria)), c];
     }
     b.classList.toggle('on');
