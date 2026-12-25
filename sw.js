@@ -1,11 +1,11 @@
 // Rende l'app usabile anche senza rete: prima la rete, poi la copia salvata.
-const CACHE = 'armadio-v7';
+const CACHE = 'armadio-v8';
 const BASE = ['./', 'index.html', 'styles.css', 'js/app.js', 'js/db.js', 'js/immagini.js', 'js/avatar.js', 'js/google.js', 'js/guida.js', 'js/scelta.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
-// Butta solo i vecchi file dell'app: foto e dati stanno in IndexedDB e non si toccano.
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k !== CACHE).map(k => caches.delete(k))))));
+// Butta solo i vecchi file dell'Armadio (sullo stesso sito c'è anche la Palestra): foto e dati stanno in IndexedDB e non si toccano.
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith('armadio-') && k !== CACHE).map(k => caches.delete(k))))));
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
