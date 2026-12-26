@@ -28,8 +28,10 @@ Per tutto questo serve pubblicarla su un indirizzo https.
 
 Il tasto «?» in alto apre la guida (testi in `js/guida.js`): foto, sfondo, outfit, messaggi pronti per Gemini.
 «Prova» → «Vestimi con Gemini» prepara la foto come in Prova, le foto separate o i capi affiancati, più il testo. Il risultato si ricarica come outfit.
+Gli outfit stanno in fondo all'«Armadio»: si salvano da «Prova» o da una foto, scegliendo quali capi contengono, e si riaprono in «Prova» per aggiungere altro.
+Gli accessori hanno un posto (testa, occhi, collo, polso, mano) in `js/avatar.js`; le cinture sono un tipo a parte.
 «Armadio» → «Tante foto» carica più capi insieme, anche di tipi diversi.
-Il riquadro «💡» consiglia tipo, nome e colore (`js/riconosci.js`, `js/colore.js`, `js/vocabolario.js`): cambia i campi solo se accetti.
+Il riquadro «💡» consiglia tipo, nome e colore (`js/riconosci.js`, `js/lavoratore.js`, `js/modello.js`, `js/colore.js`, `js/vocabolario.js`): cambia i campi solo se accetti.
 Il modello è Marqo FashionSigLIP (Apache 2.0), circa 60 MB scaricati al primo uso; le foto restano sul dispositivo.
 «Cosa mi metto?» guarda tempo, occasione, colori e ultimo uso (`js/scelta.js`).
 
@@ -42,7 +44,7 @@ e i tasti automatici. Sono a pagamento. Non scrivere mai la chiave nel codice.
 
 Le foto stanno nel browser, non in questa cartella. Se cambi i file e pubblichi allo **stesso indirizzo**, restano.
 A un indirizzo nuovo l'armadio è vuoto: prima «Esporta», poi «Importa».
-A ogni modifica aumenta il numero `v=` in `index.html` e quello di `CACHE` in `sw.js`, altrimenti il browser può tenere il codice vecchio. Le regole sui dati sono in cima a `js/db.js`.
+A ogni modifica aumenta il numero `v=` in `index.html` (e in `js/riconosci.js` e `js/lavoratore.js`) e quello di `CACHE` in `sw.js`, altrimenti il browser può tenere il codice vecchio. Le regole sui dati sono in cima a `js/db.js`.
 
 ## Limiti e prossimi passi
 

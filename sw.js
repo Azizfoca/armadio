@@ -1,6 +1,6 @@
 // Rende l'app usabile anche senza rete: prima la rete, poi la copia salvata.
-const CACHE = 'armadio-v10';
-const BASE = ['./', 'index.html', 'styles.css', 'js/app.js', 'js/benvenuto.js', 'js/db.js', 'js/immagini.js', 'js/avatar.js', 'js/google.js', 'js/guida.js', 'js/scelta.js', 'js/riconosci.js', 'js/colore.js', 'js/vocabolario.js',
+const CACHE = 'armadio-v13';
+const BASE = ['./', 'index.html', 'styles.css', 'js/app.js', 'js/benvenuto.js', 'js/db.js', 'js/immagini.js', 'js/avatar.js', 'js/google.js', 'js/guida.js', 'js/scelta.js', 'js/riconosci.js', 'js/lavoratore.js', 'js/modello.js', 'js/colore.js', 'js/vocabolario.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
