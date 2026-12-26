@@ -85,12 +85,13 @@ ${PROMPT_CAPI}
 <li>Parti da <b>Come in Prova</b>: è la tua foto con i vestiti già appoggiati sopra, una sola immagine da mandare. Mandala dal tasto, non con uno screenshot: se la testa resta fuori, Gemini si inventa il viso.</li>
 <li>Manda la foto a Gemini e incolla il prompt, che trovi già scritto con i nomi dei tuoi capi.</li>
 <li>Salva l'immagine che ti dà Gemini.</li>
-<li>Torna qui e tocca «Carica il risultato»: la trovi in «Io», tra i tuoi outfit.</li></ol>
+<li>Torna qui e tocca «Carica il risultato»: la trovi in fondo all'«Armadio», tra i tuoi outfit.</li></ol>
 <p>Se un vestito esce diverso o in Prova si vede poco, usa <b>Foto separate</b>: prima la tua, poi ogni capo. <b>Affiancati</b> mette tutto in una sola immagine.</p>
 ${copia('esempio', 'Esempio con foto separate: maglietta bianca e pantaloni neri')}</section>
 
 <section class="passo"><h4><b>6</b>Sei già vestito?</h4>
-<p>Allora Gemini non serve. Fatti una foto prima di uscire e, se ti piace, salvala così com'è: diventa un outfit che puoi mettere nel calendario o nei sondaggi con gli amici.</p>
+<p>Allora Gemini non serve. Fatti una foto prima di uscire e, se ti piace, salvala così com'è. Poi tocca i capi dell'armadio che hai addosso: la prossima volta riapri l'outfit in Prova e ci aggiungi una cintura o altre scarpe.</p>
+<p>Gli outfit stanno in fondo all'«Armadio». Con «Lo metto oggi» segni come usati tutti i capi insieme.</p>
 <button data-gia>Salva la foto di come sei vestito</button></section>
 
 <section class="passo"><h4><b>7</b>Se il risultato di Gemini non va</h4>

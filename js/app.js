@@ -1,15 +1,17 @@
 import * as db from './db.js';
 import * as foto from './immagini.js';
 import * as google from './google.js';
-import { disegna, W, H } from './avatar.js';
+import { disegna, postoDi, POSTI, W, H } from './avatar.js';
 import { guida, aiutoTua, aiutoCapi, TESTI, testoProva, testoUna, testoSeparate } from './guida.js';
 import * as riconosci from './riconosci.js';
 import { scegli, tempoDi, occasioneDi, tipoDaNome, TEMPO, OCCASIONI } from './scelta.js';
 
 // Le API di Google sono spente: metti true per rivedere la chiave e i tasti automatici.
 const API = false;
+// La versione aperta dentro Claude non può scaricare i modelli AI: lì sfondo automatico e consigli non si mostrano.
+const DENTRO_CLAUDE = !!window.DENTRO_CLAUDE, SITO = 'https://azizfoca.github.io/armadio/';
 
-const CATEGORIE = { maglia: 'Maglie', camicia: 'Camicie', maglione: 'Maglioni', felpa: 'Felpe', giacca: 'Giacche', pantaloni: 'Pantaloni', vestito: 'Completi', scarpe: 'Scarpe', accessorio: 'Accessori' };
+const CATEGORIE = { maglia: 'Maglie', camicia: 'Camicie', maglione: 'Maglioni', felpa: 'Felpe', giacca: 'Giacche', pantaloni: 'Pantaloni', vestito: 'Completi', scarpe: 'Scarpe', cintura: 'Cinture', accessorio: 'Accessori' };
 const STATI = { pulito: '✨ Pulito', lavare: '🧺 Da lavare', altro: '📦 Altro' };
 const TAG = ['elegante', 'casual', 'sportivo', 'lavoro', 'sera', 'estate', 'inverno', 'mezza stagione', 'preferito'];
 
@@ -92,6 +94,8 @@ const profilo = async () => (await db.leggi('profilo', 'io')) || { id: 'io' };
 // Adatta i dati salvati con versioni precedenti, senza perdere niente.
 async function aggiornaDati() {
   for (const c of await db.tutti('capi')) {
+    // Le cinture prima stavano tra gli accessori.
+    if (c.categoria === 'accessorio' && /cintur/i.test(c.nome)) { c.categoria = 'cintura'; await db.salva('capi', c); }
     if (STATI[c.stato]) continue;
     if (c.stato === 'stirare') { c.stato = 'altro'; c.nota = 'Da stirare'; }
     else c.stato = c.stato === 'lavaggio' ? 'lavare' : 'pulito';
@@ -133,14 +137,19 @@ async function armadio() {
   const daCopiare = capi.length - (ultimaCopia()?.n || 0);
   const promemoria = daCopiare >= 10 ? `<div class="card"><b>${daCopiare} capi non sono ancora nella copia di sicurezza</b>
     <p style="margin:6px 0 10px">Se cambi telefono o cancelli i dati del browser, con la copia li riprendi tutti.</p><button id="copiaOra">⬇️ Fai la copia</button></div>` : '';
-  vista.innerHTML = `${inizio}${promemoria}
+  const altrove = DENTRO_CLAUDE ? `<div class="card"><b>Questa è la prova dentro Claude</b><p style="margin:6px 0 10px">L’app vera è sul sito: lì trovi anche lo sfondo automatico e i consigli 💡 sul tipo. I vestiti messi qui restano qui.</p><a class="btn primo" style="color:#fff;text-decoration:none;display:block" href="${SITO}" target="_blank" rel="noopener">Apri l’app vera</a></div>` : '';
+  const soloOutfit = filtro.cat === 'outfit';
+  vista.innerHTML = `${soloOutfit ? '' : altrove + inizio + promemoria}
     <input id="cerca" placeholder="Cerca (nome, colore, tag)" value="${esc(filtro.testo)}">
-    <h3>Tipo</h3><div class="chips">${chips([['', 'Tutti'], ...Object.entries(CATEGORIE)], [filtro.cat], 'cat')}</div>
-    <div class="chips">${chips([['', 'Ogni stato'], ...Object.entries(STATI)], [filtro.stato], 'stato')}</div>
+    <h3>Tipo</h3><div class="chips">${chips([['', 'Tutti'], ...Object.entries(CATEGORIE), ['outfit', 'Outfit']], [filtro.cat], 'cat')}</div>
+    ${soloOutfit ? '' : `<div class="chips">${chips([['', 'Ogni stato'], ...Object.entries(STATI)], [filtro.stato], 'stato')}</div>
     <div class="chips">${chips([['', 'Ogni tag'], ...tags.map(t => [t, t])], [filtro.tag], 'tag')}</div>
-    <div id="lista"></div>`;
+    <div id="lista"></div>`}
+    <section id="outfit"></section>`;
   const lista = () => {
     const t = filtro.testo.toLowerCase();
+    sezioneOutfit(outfit, capi, soloOutfit || !(filtro.cat || filtro.stato || filtro.tag), t);
+    if (soloOutfit) return;
     const l = capi.filter(c =>
       (!filtro.cat || c.categoria === filtro.cat) &&
       (!filtro.stato || c.stato === filtro.stato) &&
@@ -150,8 +159,9 @@ async function armadio() {
       : `<p class="vuoto">${capi.length ? 'Nessun capo con questi filtri.' : 'Armadio vuoto.<br>Tocca «＋ Capo» per il primo vestito, o «＋ Tante foto» se le hai già in galleria.'}</p>`;
     $('#lista').querySelectorAll('[data-id]').forEach(b => b.onclick = () => modificaCapo(capi.find(c => c.id === b.dataset.id)));
   };
-  if (promemoria) $('#copiaOra').onclick = faiCopia;
-  if (inizio) {
+  if (soloOutfit) $('[data-cat].on').scrollIntoView({ block: 'nearest', inline: 'center' });
+  if (promemoria && !soloOutfit) $('#copiaOra').onclick = faiCopia;
+  if (inizio && !soloOutfit) {
     $('#leggi').onclick = apriGuida;
     vista.querySelectorAll('[data-tappa]').forEach(b => b.onclick = () => ({ foto: () => vai('io'), capi: () => modificaCapo(), outfit: () => vai('prova') })[b.dataset.tappa]());
   }
@@ -162,6 +172,32 @@ async function armadio() {
   }
 }
 
+// In fondo all'armadio: gli outfit salvati. Si cercano anche dal nome dei capi che contengono.
+function sezioneOutfit(outfit, capi, vedi, testo) {
+  const el = $('#outfit');
+  el.hidden = !vedi;
+  if (!vedi) return;
+  const dentro = o => capi.filter(c => o.capi?.includes(c.id));
+  const l = outfit.filter(o => !testo || [o.nome, ...dentro(o).map(c => c.nome)].join(' ').toLowerCase().includes(testo))
+    .sort((a, b) => ((b.creato || '') + b.id).localeCompare((a.creato || '') + a.id));
+  el.innerHTML = `<h2 style="margin:22px 0 8px">I miei outfit</h2>
+    ${l.length ? `<div class="duo">${l.map(o => { const n = dentro(o).length; return `<button class="capo outfit" data-outfit="${o.id}"><img alt=""><span>${esc(o.nome)}</span><small>${n ? `${n} ${n === 1 ? 'capo' : 'capi'}` : 'Capi da scegliere'}</small></button>`; }).join('')}</div>`
+      : `<p class="vuoto" style="padding:14px 10px">${outfit.length ? 'Nessun outfit con questa ricerca.' : 'Nessun outfit salvato.'}</p>`}
+    <div class="riga" style="margin-top:10px"><button class="cresci" id="fotoOutfit">📷 Da una foto</button><button class="cresci" id="componi">🧍 Componi in Prova</button></div>`;
+  $('#fotoOutfit').onclick = () => nuovoOutfit([]);
+  $('#componi').onclick = () => { inModifica = null; vai('prova'); };
+  el.querySelectorAll('[data-outfit]').forEach(async b => {
+    const o = l.find(x => x.id === b.dataset.outfit);
+    b.onclick = () => apriOutfit(o.id);
+    try { const i = await immagineOutfit(o); if (b.isConnected) b.querySelector('img').src = url(i); } catch (e) { console.error(e); }
+  });
+}
+const vaiOutfit = () => { Object.assign(filtro, { cat: 'outfit', testo: '' }); vai('armadio'); };
+
+const nonSiApre = f => /\.hei[cf]$/i.test(f.name) || /hei[cf]/.test(f.type)
+  ? 'Questa foto è in formato HEIC (iPhone) e qui non si apre. Falle uno screenshot, o salvala in JPG, e carica quello.'
+  : 'Non riesco ad aprire questa foto. Prova con un’altra, o con uno screenshot.';
+
 // Scelta foto + rimozione sfondo, usata per capi, avatar e outfit.
 function sceltaFoto(el, alPronta, capo = false) {
   el.innerHTML = `
@@ -170,7 +206,7 @@ function sceltaFoto(el, alPronta, capo = false) {
       <label class="btn cresci">🖼️ Galleria<input type="file" accept="image/*"></label>
     </div>
     <div hidden><img class="anteprima" alt="Anteprima">
-      <div class="chips va" style="margin-top:8px">${chips([...(API && capo ? [['google', '✨ Sistema con Google']] : []), ['ai', '🪄 Togli sfondo (AI)'], ['semplice', 'Sfondo a tinta unita'], ['originale', 'Originale']], ['originale'], 'm')}</div>
+      <div class="chips va" style="margin-top:8px">${chips([...(API && capo ? [['google', '✨ Sistema con Google']] : []), ...(DENTRO_CLAUDE ? [] : [['ai', '🪄 Togli sfondo (AI)']]), ['semplice', 'Sfondo a tinta unita'], ['originale', 'Originale']], ['originale'], 'm')}</div>
       <p class="nota" style="font-size:13px">Togliere lo sfondo è facoltativo: serve per la scheda Prova, non per Gemini.</p>
     </div>`;
   const box = el.children[1], img = box.querySelector('img');
@@ -206,10 +242,18 @@ function sceltaFoto(el, alPronta, capo = false) {
     }
   };
   el.querySelectorAll('input').forEach(i => i.onchange = async () => {
-    if (!i.files[0]) return;
-    try {
-      originale = await foto.inBlob(await foto.inCanvas(i.files[0]));
-    } catch { return avviso('Non riesco a leggere questa immagine'); }
+    const f = i.files[0];
+    if (!f) return;
+    const n = ++giro;
+    avviso('Apro la foto…', 0);
+    let letta;
+    try { letta = await foto.inBlob(await foto.inCanvas(f)); } catch (e) { console.error(e); }
+    // Svuotato, altrimenti scegliere di nuovo la stessa foto non farebbe niente.
+    i.value = '';
+    if (n !== giro) return;
+    if (!letta) return avviso(nonSiApre(f), 7000);
+    $('#avviso').hidden = true;
+    originale = letta;
     usa(originale, 'originale');
   });
   box.querySelectorAll('[data-m]').forEach(b => b.onclick = () => originale && applica(b.dataset.m));
@@ -221,6 +265,7 @@ function modificaCapo(capo) {
   apri(`<h2>${capo ? 'Modifica capo' : 'Nuovo capo'}</h2><div id="sf"></div><div id="consiglio"></div>${aiutoCapi()}
     <label>Nome</label><input id="nome" value="${esc(c.nome)}" placeholder="es. Camicia bianca">
     <label>Tipo</label><select id="categoria">${Object.entries(CATEGORIE).map(([k, v]) => `<option value="${k}" ${k === c.categoria ? 'selected' : ''}>${v}</option>`).join('')}</select>
+    <div id="dove"><h3>Dove va?</h3><div class="chips va"></div></div>
     <label>Colore</label><input id="colore" value="${esc(c.colore)}">
     <h3>Stato</h3><div class="chips va" id="stati"></div>
     <input id="nota" maxlength="60" value="${esc(c.nota || '')}" placeholder="es. prestata a un amico, dal sarto" aria-label="Che cosa ha questo capo?">
@@ -230,12 +275,24 @@ function modificaCapo(capo) {
       <h3>L'ho messo oggi</h3><div class="riga"><button id="usato">È ancora pulito</button><button id="usatoLava">🧺 Da lavare</button><button class="pericolo" id="via">Elimina</button></div>` : ''}
     <p style="margin-top:14px"><button class="primo" id="ok" style="width:100%">Salva</button></p>`);
   const q = s => foglio.querySelector(s);
+  // Solo per gli accessori: in Prova l'orologio va al polso, il cappello in testa.
+  const disegnaDove = () => {
+    const acc = q('#categoria').value === 'accessorio';
+    q('#dove').hidden = !acc;
+    if (!acc) return;
+    q('#dove .chips').innerHTML = chips(Object.entries(POSTI), [postoDi({ posto: c.posto, nome: q('#nome').value })], 'posto');
+    // Cambiando posto, le vecchie regolazioni a mano non valgono più.
+    q('#dove').querySelectorAll('[data-posto]').forEach(b => b.onclick = () => { c.posto = b.dataset.posto; delete c.aggiusta; disegnaDove(); });
+  };
+  q('#nome').oninput = q('#categoria').onchange = disegnaDove;
+  disegnaDove();
   const consiglio = mostraConsiglio(q('#consiglio'), {
-    uguale: r => r.categoria === q('#categoria').value && r.colore === q('#colore').value.trim().toLowerCase(),
+    uguale: r => (!r.categoria || r.categoria === q('#categoria').value) && r.colore === q('#colore').value.trim().toLowerCase(),
     accetta: r => {
       if (r.categoria) q('#categoria').value = r.categoria;
       if (r.colore) q('#colore').value = r.colore;
       if (r.nome && !q('#nome').value.trim()) q('#nome').value = r.nome;
+      disegnaDove();
     }
   });
   const sf = sceltaFoto(q('#sf'), b => { c.foto = b; if (b) consiglio(b, b !== capo?.foto); }, true);
@@ -282,7 +339,7 @@ function modificaCapo(capo) {
 function mostraConsiglio(el, { accetta, uguale }) {
   let giro = 0;
   return async (blob, subito) => {
-    const n = ++giro, vecchio = () => n !== giro || !el.isConnected;
+    const n = ++giro, vecchio = () => n !== giro || !el.isConnected || !foglio.open;
     const riquadro = html => { el.innerHTML = `<div class="consiglio">${html}</div>`; };
     const chiedi = () => {
       riquadro(`<button data-vaiai>💡 Consigliami tipo e colore</button>${riconosci.acceso() ? '' : `<p class="nota">La prima volta scarica ${riconosci.PESO}: meglio col Wi-Fi. La foto resta sul telefono.</p>`}`);
@@ -311,12 +368,19 @@ function mostraConsiglio(el, { accetta, uguale }) {
         else riquadro('<span>Non riesco a riconoscerlo: scegli tu tipo e colore.</span>');
       }
     };
-    if (subito && riconosci.acceso()) guarda(); else chiedi();
+    // Il colore si legge dalla foto senza scaricare niente.
+    const soloColore = async () => {
+      const colore = await riconosci.colore(blob).catch(() => '');
+      if (vecchio()) return;
+      if (colore && !uguale({ colore })) proponi('Il colore mi sembra:', [{ colore, etichetta: colore }]); else el.innerHTML = '';
+    };
+    if (DENTRO_CLAUDE) soloColore();
+    else if (subito && riconosci.acceso()) guarda(); else chiedi();
   };
 }
 
 function tanteFoto() {
-  apri(`<h2>Carica tante foto</h2><p style="margin:6px 0">Selezionale tutte insieme, anche di tipi diversi. Un capo per foto. Nel passaggio dopo ti consiglio tipo e colore, e decidi tu.</p>
+  apri(`<h2>Carica tante foto</h2><p style="margin:6px 0">Selezionale tutte insieme, anche di tipi diversi. Un capo per foto. ${DENTRO_CLAUDE ? "Nel passaggio dopo scegli il tipo e ti consiglio il colore." : "Nel passaggio dopo ti consiglio tipo e colore, e decidi tu."}</p>
     <label class="btn primo" style="width:100%">🖼️ Scegli le foto<input type="file" id="molte" accept="image/*" multiple></label>${aiutoCapi()}`);
   foglio.querySelector('#molte').onchange = e => { if (e.target.files.length) tipiFoto([...e.target.files]); };
 }
@@ -329,10 +393,10 @@ function tipiFoto(file) {
     <div id="consigli" class="consiglio"></div>
     <label>Metti lo stesso tipo a quelle ancora vuote</label><select id="tutte">${opz('')}</select>
     <div>${voci.map((v, i) => `<div class="fila"><img src="${url(v.f)}" alt=""><div><input data-nome="${i}" placeholder="Nome, es. Maglietta bianca" aria-label="Nome della foto ${i + 1}"><select data-tipo="${i}" aria-label="Tipo della foto ${i + 1}">${opz(v.tipo)}</select><input data-colore="${i}" placeholder="Colore" aria-label="Colore della foto ${i + 1}"><div data-idea="${i}"></div></div></div>`).join('')}</div>
-    <h3>Sfondo</h3><div class="chips va">${chips([['si', 'Togli lo sfondo'], ['no', 'Lascia com’è']], ['si'], 'sf')}</div>
+    ${DENTRO_CLAUDE ? '' : `<h3>Sfondo</h3><div class="chips va">${chips([['si', 'Togli lo sfondo'], ['no', 'Lascia com’è']], ['si'], 'sf')}</div>`}
     <p style="margin-top:14px"><button class="primo" id="ok" style="width:100%">Metti nell’armadio</button></p>`);
   const q = s => foglio.querySelector(s), tipi = [...foglio.querySelectorAll('[data-tipo]')];
-  let togli = true;
+  let togli = !DENTRO_CLAUDE;
   // Consigli: uno alla volta, così il telefono non si blocca.
   const idee = new Map(), pannello = q('#consigli');
   const campo = (k, i) => q(`[data-${k}="${i}"]`);
@@ -343,10 +407,12 @@ function tipiFoto(file) {
     chiudiIdea(i);
   };
   const chiudiIdea = i => { idee.delete(i); campo('idea', i).innerHTML = ''; tasti(); };
-  let finito = false;
+  // Si ferma quando si salva o si chiude la finestra.
+  let finito = false, fermo = false;
+  const via = () => fermo || !pannello.isConnected || !foglio.open;
   const tasti = () => {
     const sicure = [...idee].filter(([, r]) => r.sicuro);
-    if (!finito) return;
+    if (!finito || fermo) return;
     pannello.hidden = !idee.size;
     pannello.innerHTML = sicure.length ? `<button class="primo" id="siTutti">✓ Accetta ${sicure.length === 1 ? 'il consiglio sicuro' : `i ${sicure.length} consigli sicuri`}</button>` : '<span>Restano solo consigli incerti: scegli tu.</span>';
     if (sicure.length) q('#siTutti').onclick = () => sicure.forEach(([i, r]) => accetta(i, { ...r.scelte[0], colore: r.colore }));
@@ -354,18 +420,19 @@ function tipiFoto(file) {
   const guardaTutte = async () => {
     let errori = 0;
     for (const i of voci.keys()) {
+      if (via()) return;
       pannello.innerHTML = `<span role="status">💡 Guardo la foto ${i + 1} di ${voci.length}…</span>`;
       try {
-        const r = await riconosci.consiglia(voci[i].f, p => { if (pannello.isConnected) pannello.innerHTML = `<span role="status">💡 Scarico quello che serve: ${p}%</span>`; });
-        if (!pannello.isConnected) return;
+        const r = await riconosci.consiglia(voci[i].f, p => { if (!via()) pannello.innerHTML = `<span role="status">💡 Scarico quello che serve: ${p}%</span>`; });
+        if (via()) return;
         idee.set(i, r);
         const l = r.scelte.slice(0, r.sicuro ? 1 : 2);
         campo('idea', i).innerHTML = `<div class="idea">${r.sicuro ? '💡' : '💡 Forse:'} ${l.map((s, n) => `<button class="chip" data-si="${n}">${r.sicuro ? '✓ ' : ''}${esc(s.nome)}</button>`).join('')}<button class="chip" data-no aria-label="Ignora il consiglio">✕</button></div>`;
         campo('idea', i).querySelectorAll('[data-si]').forEach(b => b.onclick = () => accetta(i, { ...l[b.dataset.si], colore: r.colore }));
         campo('idea', i).querySelector('[data-no]').onclick = () => chiudiIdea(i);
       } catch (e) {
+        if (via()) return;
         console.error(e);
-        if (!pannello.isConnected) return;
         // Se non parte il modello è inutile insistere su tutte le altre foto.
         if (!riconosci.acceso() || ++errori > 2) { pannello.innerHTML = '<span>Non riesco a riconoscerli ora (serve internet): scegli tu i tipi.</span>'; return; }
       }
@@ -373,7 +440,18 @@ function tipiFoto(file) {
     finito = true;
     tasti();
   };
-  if (riconosci.acceso()) guardaTutte();
+  const soloColori = async () => {
+    for (const i of voci.keys()) {
+      const colore = await riconosci.colore(voci[i].f).catch(() => '');
+      if (via()) return;
+      if (!colore || campo('colore', i).value.trim()) continue;
+      campo('idea', i).innerHTML = `<div class="idea">💡 <button class="chip" data-si>✓ ${esc(colore)}</button><button class="chip" data-no aria-label="Ignora il consiglio">✕</button></div>`;
+      campo('idea', i).querySelector('[data-si]').onclick = () => { campo('colore', i).value = colore; campo('idea', i).innerHTML = ''; };
+      campo('idea', i).querySelector('[data-no]').onclick = () => { campo('idea', i).innerHTML = ''; };
+    }
+  };
+  if (DENTRO_CLAUDE) { pannello.hidden = true; soloColori(); }
+  else if (riconosci.acceso()) guardaTutte();
   else {
     pannello.innerHTML = `<button id="vaiai">💡 Consigliami tipo e colore</button><p class="nota">La prima volta scarica ${riconosci.PESO}: meglio col Wi-Fi. Le foto restano sul telefono.</p>`;
     q('#vaiai').onclick = guardaTutte;
@@ -385,43 +463,63 @@ function tipiFoto(file) {
   q('#tutte').onchange = e => tipi.forEach(t => { if (!t.value) t.value = e.target.value; });
   q('#ok').onclick = async () => {
     const vuota = tipi.find(t => !t.value);
-    if (vuota) { vuota.focus(); return avviso('Scegli il tipo di ogni foto'); }
+    if (vuota) {
+      const n = tipi.filter(t => !t.value).length;
+      tipi.forEach(t => t.classList.toggle('manca', !t.value));
+      vuota.scrollIntoView({ block: 'center' });
+      return avviso(n === 1 ? 'Manca il tipo in una foto: è quella evidenziata' : `Manca il tipo in ${n} foto: sono evidenziate`, 5000);
+    }
+    fermo = true;
     voci.forEach((v, i) => { v.tipo = tipi[i].value; v.nome = campo('nome', i).value.trim(); v.colore = campo('colore', i).value.trim(); });
     chiudi();
-    if (togli) await riconosci.libera();
+    avviso('Salvo le foto…', 0);
+    riconosci.libera();
     const conta = {};
     (await db.tutti('capi')).forEach(c => { conta[c.categoria] = (conta[c.categoria] || 0) + 1; });
-    let n = 0, interi = 0;
+    // Prima si salvano tutte così come sono, poi si toglie lo sfondo: se qualcosa si ferma, i vestiti ci sono già.
+    const salvati = [];
+    let interi = 0;
     for (const [i, v] of voci.entries()) {
-      avviso(`Carico la foto ${i + 1} di ${voci.length}…`, 0);
+      avviso(`Salvo la foto ${i + 1} di ${voci.length}…`, 0);
       try {
-        let b = await foto.inBlob(await foto.inCanvas(v.f));
-        if (togli) {
-          try { b = await foto.ritaglia(await foto.sfondoAI(b)); } catch (err) { console.error(err); interi++; }
-        }
+        const b = await foto.inBlob(await foto.inCanvas(v.f));
         conta[v.tipo] = (conta[v.tipo] || 0) + 1;
-        await db.salva('capi', { id: db.nuovoId(), nome: v.nome || `${CATEGORIE[v.tipo]} ${conta[v.tipo]}`, categoria: v.tipo, colore: v.colore, stato: 'pulito', tag: [], usi: 0, creato: oggi(), foto: b });
-        n++;
+        const c = { id: db.nuovoId(), nome: v.nome || `${CATEGORIE[v.tipo]} ${conta[v.tipo]}`, categoria: v.tipo, colore: v.colore, stato: 'pulito', tag: [], usi: 0, creato: oggi(), foto: b };
+        await db.salva('capi', c);
+        salvati.push(c);
       } catch (err) { console.error(err); }
     }
+    const n = salvati.length;
+    if (attuale === 'armadio') await mostra();
+    if (togli) for (const [i, { id, foto: b }] of salvati.entries()) {
+      const dove = `Tolgo lo sfondo: ${i + 1} di ${n}`;
+      avviso(`${dove}…`, 0);
+      try {
+        const pulita = await foto.ritaglia(await foto.sfondoAI(b, p => avviso(p < 100 ? `${dove}. Scarico quello che serve: ${p}%` : `${dove}…`, 0)));
+        // Riletto adesso: nel frattempo il capo può essere stato modificato o eliminato.
+        const c = await db.leggi('capi', id);
+        if (c) await db.salva('capi', { ...c, foto: pulita });
+      } catch (err) { console.error(err); interi++; }
+    }
     avviso(`${n} capi aggiunti${interi ? `, ${interi} con lo sfondo` : ''}${n < voci.length ? `, ${voci.length - n} non leggibili` : ''}`, 5000);
-    if (attuale === 'armadio') mostra();
+    if (attuale === 'armadio' && !foglio.open) mostra();
   };
 }
 
 /* ---------- PROVA ---------- */
-let addosso = [], scelto = null;
+let addosso = [], scelto = null, inModifica = null; // inModifica: l'outfit salvato aperto in Prova
 
 async function prova() {
   $('#azione').innerHTML = '<button id="caso">🎲 Cosa mi metto?</button>';
   const [capi, io] = await Promise.all([db.tutti('capi'), profilo()]);
   addosso = addosso.map(a => capi.find(c => c.id === a.id)).filter(Boolean);
-  vista.innerHTML = `<canvas id="scena" width="${W}" height="${H}"></canvas>
+  const aperto = inModifica && await db.leggi('outfit', inModifica);
+  vista.innerHTML = `${aperto ? `<div class="card"><b>Hai aperto «${esc(aperto.nome)}»</b><p style="margin-top:4px">Tocca qui sotto una cintura, le scarpe o altro per aggiungerli. Tocca un capo già scelto per toglierlo.</p></div>` : ''}<canvas id="scena" width="${W}" height="${H}"></canvas>
     <div class="card" id="regola" hidden></div>
     <div class="riga" style="margin:10px 0">
       <button class="primo" id="gemini" style="width:100%">✨ Vestimi con Gemini</button>
       ${API && google.chiave() ? '<button id="vero" style="width:100%">⚡ Vestimi in automatico (chiave API)</button>' : ''}
-      <button class="cresci" id="salvaOutfit">💾 Salva outfit</button><button id="svesti">Togli tutto</button>
+      ${aperto ? '<button class="cresci" id="aggiornaOutfit">💾 Salva le modifiche</button><button class="cresci" id="salvaOutfit">Salva come nuovo</button>' : '<button class="cresci" id="salvaOutfit">💾 Salva outfit</button>'}<button id="svesti">Togli tutto</button>
       <button id="gia" style="width:100%">📷 Sono già vestito: salva la foto</button>
     </div>
     ${io.foto ? '' : '<p class="card">Stai usando il manichino. Vai in «Io» per creare il tuo avatar.</p>'}
@@ -475,16 +573,23 @@ async function prova() {
     const c = capi.find(k => k.id === b.dataset.id);
     if (addosso.some(a => a.id === c.id)) addosso = addosso.filter(a => a.id !== c.id);
     else {
-      // Un solo capo per tipo (tranne gli accessori); il vestito intero sostituisce sopra e sotto.
+      // Un solo capo per tipo (accessori: uno per posto); il vestito intero sostituisce sopra e sotto.
       const via = { vestito: ['vestito', 'maglia', 'camicia', 'maglione', 'felpa', 'giacca', 'pantaloni'], maglia: ['maglia', 'camicia', 'vestito'], camicia: ['camicia', 'maglia', 'vestito'],
         maglione: ['maglione', 'felpa', 'vestito'], felpa: ['felpa', 'maglione', 'vestito'], giacca: ['giacca', 'vestito'], pantaloni: ['pantaloni', 'vestito'], accessorio: [] }[c.categoria] || [c.categoria];
-      addosso = [...addosso.filter(a => !via.includes(a.categoria)), c];
+      const stessoPosto = a => c.categoria === 'accessorio' && a.categoria === 'accessorio' && postoDi(c) !== 'altro' && postoDi(a) === postoDi(c);
+      addosso = [...addosso.filter(a => !via.includes(a.categoria) && !stessoPosto(a)), c];
     }
     b.classList.toggle('on');
     vista.querySelectorAll('[data-id]').forEach(x => x.classList.toggle('on', addosso.some(a => a.id === x.dataset.id)));
     scelto = null; regola(); ridisegna();
   });
-  $('#svesti').onclick = () => { addosso = []; scelto = null; mostra(); };
+  $('#svesti').onclick = () => { addosso = []; scelto = inModifica = null; mostra(); };
+  if (aperto) $('#aggiornaOutfit').onclick = async () => {
+    if (!addosso.length) return avviso('Scegli almeno un capo');
+    await db.salva('outfit', { ...aperto, capi: addosso.map(c => c.id) });
+    inModifica = null;
+    vaiOutfit(); avviso(aperto.foto ? 'Salvato. La foto resta quella di prima' : 'Outfit aggiornato', 3500);
+  };
   $('#salvaOutfit').onclick = () => addosso.length ? nuovoOutfit(addosso) : avviso('Scegli almeno un capo');
   $('#gia').onclick = () => nuovoOutfit([]);
   $('#gemini').onclick = () => conGemini(io, [...addosso]);
@@ -512,7 +617,7 @@ async function cosaMiMetto(capi) {
   foglio.querySelector('#ok').onclick = async () => {
     const l = scegli(capi, { tempo, occasione, oggi: oggi() });
     if (!l.length) return avviso('Nessun capo pulito adatto a questo tempo');
-    addosso = l; scelto = null; chiudi(); await mostra(); scrollTo(0, 0);
+    addosso = l; scelto = inModifica = null; chiudi(); await mostra(); scrollTo(0, 0);
     const ha = (...k) => l.some(c => k.includes(c.categoria));
     if (!ha('vestito') && !(ha('maglia', 'camicia') && ha('pantaloni'))) avviso(`Manca un capo pulito: ${ha('pantaloni') ? 'il sopra' : 'i pantaloni'}`, 4000);
   };
@@ -598,8 +703,8 @@ async function conGemini(io, capi) {
     try {
       const risultato = await foto.inBlob(await foto.inCanvas(e.target.files[0]), 'image/jpeg');
       await db.salva('outfit', { id: db.nuovoId(), nome: capi.map(c => c.nome).join(' + '), capi: capi.map(c => c.id), foto: risultato, creato: oggi() });
-      vai('io'); chiudi(); avviso('Salvato tra i tuoi outfit');
-    } catch (err) { console.error(err); avviso('Non riesco a leggere questa immagine'); }
+      inModifica = null; chiudi(); vaiOutfit(); avviso('Salvato tra i tuoi outfit');
+    } catch (err) { console.error(err); avviso(nonSiApre(e.target.files[0]), 7000); e.target.value = ''; }
   };
 }
 
@@ -642,18 +747,84 @@ async function immagineOutfit(o) {
   return foto.inBlob(c);
 }
 
-function nuovoOutfit(capi) {
-  apri(`<h2>${capi.length ? 'Salva outfit' : 'Sono già vestito'}</h2>${capi.length ? '' : '<p style="margin:6px 0">Fatti una foto e, se ti piace, salvala così com’è. Lo sfondo puoi lasciarlo.</p>'}<label>Nome</label><input id="nome" placeholder="es. Serata elegante">
-    ${capi.length ? '' : '<div id="sf" style="margin-top:12px"></div>'}
-    <p style="margin-top:14px"><button class="primo" id="ok" style="width:100%">Salva</button></p>`);
-  const o = { id: db.nuovoId(), capi: capi.map(c => c.id), creato: oggi() };
-  if (!capi.length) sceltaFoto(foglio.querySelector('#sf'), b => { o.foto = b; });
-  foglio.querySelector('#ok').onclick = async () => {
-    if (!capi.length && !o.foto) return avviso('Manca la foto');
-    o.nome = foglio.querySelector('#nome').value.trim() || 'Outfit del ' + new Date().toLocaleDateString('it-IT');
-    await db.salva('outfit', o);
-    chiudi(); avviso('Outfit salvato, lo trovi in «Io»'); mostra();
+// Elenco dei capi da toccare: dice quali ci sono in un outfit. «scelti» è un Set di id.
+function sceltaCapi(el, capi, scelti) {
+  if (!capi.length) { el.innerHTML = '<p class="nota">L’armadio è vuoto: puoi scegliere i capi dopo, riaprendo l’outfit.</p>'; return; }
+  let cat = '';
+  const tipi = Object.entries(CATEGORIE).filter(([k]) => capi.some(c => c.categoria === k));
+  el.innerHTML = '<p data-conta role="status" style="margin-bottom:8px"></p><div class="chips" data-tipi></div><div class="griglia scelta"></div>';
+  const conta = () => { el.querySelector('[data-conta]').textContent = scelti.size ? `${scelti.size === 1 ? '1 capo scelto' : scelti.size + ' capi scelti'}` : 'Tocca quelli che hai già nell’armadio.'; };
+  const ordine = Object.keys(CATEGORIE), l = [...capi].sort((a, b) => ordine.indexOf(a.categoria) - ordine.indexOf(b.categoria));
+  const griglia = el.querySelector('.griglia');
+  griglia.innerHTML = l.map(c => scheda(c, scelti.has(c.id))).join('');
+  griglia.querySelectorAll('[data-id]').forEach(b => {
+    b.type = 'button';
+    b.setAttribute('aria-pressed', scelti.has(b.dataset.id));
+    b.onclick = () => {
+      if (!scelti.delete(b.dataset.id)) scelti.add(b.dataset.id);
+      b.classList.toggle('on', scelti.has(b.dataset.id));
+      b.setAttribute('aria-pressed', scelti.has(b.dataset.id));
+      conta();
+    };
+  });
+  const filtra = () => {
+    el.querySelector('[data-tipi]').innerHTML = chips([['', 'Tutti'], ...tipi], [cat], 'soloc');
+    el.querySelectorAll('[data-soloc]').forEach(b => b.onclick = () => { cat = b.dataset.soloc; filtra(); });
+    griglia.querySelectorAll('[data-id]').forEach(b => { b.hidden = !!cat && l.find(c => c.id === b.dataset.id).categoria !== cat; });
   };
+  filtra(); conta();
+}
+
+// Salva un outfit: dai capi scelti in Prova, da una foto (capi vuoto) o modificandone uno già salvato.
+async function nuovoOutfit(capi, esistente) {
+  const tutti = await db.tutti('capi'), daProva = capi.length > 0;
+  const o = esistente ? { ...esistente } : { id: db.nuovoId(), capi: capi.map(c => c.id), creato: oggi() };
+  const scelti = new Set(tutti.filter(c => o.capi?.includes(c.id)).map(c => c.id));
+  apri(`<h2>${esistente ? 'Modifica outfit' : daProva ? 'Salva outfit' : 'Outfit da una foto'}</h2>
+    ${daProva || esistente ? '' : '<p style="margin:6px 0">Fatti una foto vestito, o prendila dalla galleria. Lo sfondo puoi lasciarlo.</p><div id="sf" style="margin-top:12px"></div>'}
+    <label>Nome</label><input id="nome" value="${esc(o.nome || '')}" placeholder="es. Serata elegante">
+    ${daProva ? `<p style="margin-top:12px">${capi.map(c => esc(c.nome)).join(', ')}</p>` : '<h3>Quali capi ci sono?</h3><div id="quali"></div>'}
+    <p style="margin-top:14px"><button class="primo" id="ok" style="width:100%">Salva</button></p>`);
+  const q = s => foglio.querySelector(s);
+  if (!daProva) sceltaCapi(q('#quali'), tutti, scelti);
+  if (!daProva && !esistente) sceltaFoto(q('#sf'), b => { o.foto = b; });
+  q('#ok').onclick = async () => {
+    if (!daProva && !esistente && !o.foto) return avviso('Manca la foto');
+    if (!o.foto && !scelti.size) return avviso('Scegli almeno un capo');
+    o.capi = [...scelti];
+    o.nome = q('#nome').value.trim() || o.nome || 'Outfit del ' + new Date().toLocaleDateString('it-IT');
+    await db.salva('outfit', o);
+    inModifica = null;
+    chiudi(); vaiOutfit(); avviso(esistente ? 'Outfit aggiornato' : 'Outfit salvato');
+  };
+}
+
+async function apriOutfit(id) {
+  const [o, tutti] = await Promise.all([db.leggi('outfit', id), db.tutti('capi')]);
+  if (!o) return;
+  const l = tutti.filter(c => o.capi?.includes(c.id)), sporchi = l.filter(c => c.stato !== 'pulito');
+  apri(`<h2>${esc(o.nome)}</h2><img class="anteprima" style="max-height:46vh;margin-top:8px" alt="Foto dell’outfit">
+    ${l.length ? `<h3>Cosa c’è dentro</h3><div class="griglia">${l.map(c => scheda(c)).join('')}</div>
+      ${sporchi.length ? `<p style="margin-top:10px">Ora non ${sporchi.length === 1 ? 'è pulito' : 'sono puliti'}: ${sporchi.map(c => esc(c.nome)).join(', ')}.</p>` : ''}
+      <p style="margin-top:14px"><button class="primo" id="inProva" style="width:100%">🧍 Apri in Prova e aggiungi altro</button></p>
+      <p style="margin-top:8px"><button id="metto" style="width:100%">✅ Lo metto oggi</button></p>`
+      : `<p style="margin:12px 0">Scegli quali tuoi capi ci sono in questa foto: poi potrai riaprire l’outfit e aggiungere scarpe, cintura o altro.</p><button class="primo" id="quali2" style="width:100%">Scegli i capi</button>`}
+    <div class="riga" style="margin-top:8px"><button class="cresci" id="modOutfit">Cambia nome o capi</button><button class="pericolo" id="via">Elimina</button></div>`);
+  const q = s => foglio.querySelector(s), img = q('.anteprima');
+  immagineOutfit(o).then(b => { if (img.isConnected) img.src = url(b); }, console.error);
+  foglio.querySelectorAll('[data-id]').forEach(b => b.onclick = () => modificaCapo(l.find(c => c.id === b.dataset.id)));
+  q('#modOutfit').onclick = () => nuovoOutfit([], o);
+  if (q('#quali2')) q('#quali2').onclick = () => nuovoOutfit([], o);
+  if (l.length) {
+    q('#inProva').onclick = () => { addosso = l; scelto = null; inModifica = o.id; chiudi(); vai('prova'); };
+    q('#metto').onclick = async () => {
+      // Più tocchi nello stesso giorno contano una volta sola.
+      for (const c of l) if (c.ultimo !== oggi()) { c.usi++; c.ultimo = oggi(); await db.salva('capi', c); }
+      await db.salva('outfit', { ...o, ultimo: oggi() });
+      chiudi(); avviso(l.length === 1 ? 'Segnato: oggi metti 1 capo' : `Segnato: oggi metti questi ${l.length} capi`, 3500); mostra();
+    };
+  }
+  conferma(q('#via'), async () => { await db.elimina('outfit', o.id); if (inModifica === o.id) inModifica = null; chiudi(); mostra(); });
 }
 
 /* ---------- CALENDARIO ---------- */
@@ -793,10 +964,9 @@ async function amici() {
 /* ---------- IO ---------- */
 async function io() {
   $('#azione').innerHTML = '';
-  const [p, capi, outfit] = await Promise.all([profilo(), db.tutti('capi'), db.tutti('outfit')]);
+  const [p, capi] = await Promise.all([profilo(), db.tutti('capi')]);
   const limite = new Date(Date.now() - 90 * 864e5).toLocaleDateString('sv');
   const fermi = capi.filter(c => (c.ultimo || c.creato) < limite);
-  const miniature = await Promise.all(outfit.map(async o => url(await immagineOutfit(o))));
   vista.innerHTML = `
     <div class="card"><h2>Il tuo avatar</h2>
       <p style="margin:6px 0">Per la tua foto ti consiglio:</p>${aiutoTua()}
@@ -808,9 +978,6 @@ async function io() {
       Ogni immagine costa circa 3–4 centesimi di dollaro. Le foto che usi con Google vengono inviate a Google.</p>
       <input type="password" id="chiave" placeholder="Chiave API" autocomplete="off">
       <div class="riga" style="margin-top:8px"><button class="primo cresci" id="salvaChiave">Salva chiave</button>${google.chiave() ? '<button id="viaChiave">Rimuovi</button>' : ''}</div></div>` : ''}
-    <div class="card"><h2>I miei outfit</h2>
-      <div class="duo" style="margin:8px 0">${outfit.map((o, i) => `<div><img src="${miniature[i]}" alt=""><div class="riga"><span class="cresci">${esc(o.nome)}</span><button data-via="${o.id}">🗑</button></div></div>`).join('')}</div>
-      <button id="fotoOutfit">📷 Aggiungi foto di un outfit completo</button></div>
     <div class="card"><h2>Statistiche</h2>
       <p>${capi.length} capi · ${capi.filter(c => c.stato === 'lavare').length} da lavare · ${capi.filter(c => c.stato === 'altro').length} altro</p>
       <p>${fermi.length ? `Non metti da 3 mesi: ${fermi.map(c => esc(c.nome)).join(', ')}` : 'Nessun capo dimenticato 👏'}</p>
@@ -840,8 +1007,6 @@ async function io() {
     google.salvaChiave(k); avviso('Chiave salvata'); mostra();
   };
   if ($('#viaChiave')) $('#viaChiave').onclick = () => { google.salvaChiave(''); mostra(); };
-  $('#fotoOutfit').onclick = () => nuovoOutfit([]);
-  vista.querySelectorAll('[data-via]').forEach(b => conferma(b, async () => { await db.elimina('outfit', b.dataset.via); mostra(); }));
   $('#lavati').onclick = async () => {
     let n = 0;
     for (const c of capi) if (c.stato === 'lavare') { c.stato = 'pulito'; n++; await db.salva('capi', c); }

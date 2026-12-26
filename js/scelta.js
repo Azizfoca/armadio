@@ -44,6 +44,7 @@ export function scegli(capi, { tempo, occasione, oggi, caso = Math.random }) {
     }
     if (tempo === 'mezza' && !intero) set.push(occasione === 'elegante' ? uno('giacca', 'maglione') : uno('felpa', 'maglione', 'giacca'));
     set.push(uno('scarpe'));
+    if (!intero && set[1] && occasione !== 'sportivo' && caso() < (formale ? 1 : 0.5)) set.push(uno('cintura'));
     const l = set.filter(Boolean);
     if (!l.length) continue;
     const tinte = new Set(l.map(c => tinta(c.colore)).filter(Boolean));
@@ -53,6 +54,9 @@ export function scegli(capi, { tempo, occasione, oggi, caso = Math.random }) {
       if (occasione && occ.length) voto += (occ.includes(occasione) ? 3 : -3) / l.length * 2;
       voto += riposo(c) / l.length + (c.tag.includes('preferito') ? 0.4 : 0);
     }
+    // Cintura e scarpe dello stesso colore stanno meglio.
+    const [cinta, scarpe] = ['cintura', 'scarpe'].map(k => (l.find(c => c.categoria === k)?.colore || '').toLowerCase().trim());
+    if (cinta && cinta === scarpe) voto += 1;
     const ha = (...k) => l.some(c => k.includes(c.categoria));
     if (ha('vestito') || (ha('maglia', 'camicia') && ha('pantaloni'))) voto += 20;
     if (!meglio || voto > meglio.voto) meglio = { voto, l };
@@ -64,7 +68,7 @@ export function scegli(capi, { tempo, occasione, oggi, caso = Math.random }) {
 export function tipoDaNome(nome) {
   const n = nome.toLowerCase();
   const r = [[/pantal|jeans|short|bermuda/, 'pantaloni'], [/camic|shirt(?!.*t-shirt)/, 'camicia'], [/maglion|cardigan|pullover|dolcevita|lupetto/, 'maglione'], [/felp|hoodie/, 'felpa'],
-    [/giacc|giubb|cappott|piumin/, 'giacca'], [/scarp|sneaker|stival/, 'scarpe'], [/complet/, 'vestito'], [/cintur|cappell|orolog|sciarp/, 'accessorio']];
+    [/giacc|giubb|cappott|piumin/, 'giacca'], [/scarp|sneaker|stival/, 'scarpe'], [/complet/, 'vestito'], [/cintur/, 'cintura'], [/cappell|berrett|orolog|braccial|collan|sciarp|cravatt|occhial|guant|zain|bors/, 'accessorio']];
   if (/magli(?!on)|t-?shirt|polo/.test(n)) return 'maglia';
   return r.find(([e]) => e.test(n))?.[1] || '';
 }

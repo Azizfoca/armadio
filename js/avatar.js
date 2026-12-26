@@ -1,6 +1,16 @@
 // Disegna l'avatar (la tua foto scontornata, o un manichino) con i capi sopra.
 export const W = 600, H = 900;
-const ORDINE = ['pantaloni', 'scarpe', 'vestito', 'maglia', 'camicia', 'maglione', 'felpa', 'giacca', 'accessorio'];
+const ORDINE = ['pantaloni', 'scarpe', 'vestito', 'maglia', 'camicia', 'cintura', 'maglione', 'felpa', 'giacca', 'accessorio'];
+
+// Dove si mette un accessorio: lo sceglie la persona, altrimenti si capisce dal nome.
+export const POSTI = { testa: 'Testa', occhi: 'Occhi', collo: 'Collo', polso: 'Polso', mano: 'Mano', altro: 'Altro' };
+export function postoDi(c) {
+  if (POSTI[c.posto]) return c.posto;
+  const n = (c.nome || '').toLowerCase();
+  const r = [[/cappell|berrett|cuffi|bandan/, 'testa'], [/occhial/, 'occhi'], [/sciarp|cravatt|collan|papillon|foulard/, 'collo'], [/orolog|braccial|watch/, 'polso'], [/bors|guant/, 'mano']];
+  return r.find(([e]) => e.test(n))?.[1] || 'altro';
+}
+
 const BASE = {
   spalle: { x: 300, y: 215, w: 130 },
   fianchi: { x: 300, y: 450, w: 80 },
@@ -109,7 +119,24 @@ function posizione(capo, img, c) {
       break;
     }
     case 'scarpe': cx = v.x; w = Math.max(v.w, f.w) * 1.7; h = w * rapporto; y = v.y - h * 0.3; break;
-    default: w = s.w * 0.7; h = w * rapporto; y = s.y - h * 0.3;
+    case 'cintura': {
+      // Distesa va alla vita; arrotolata, si vede solo sul davanti.
+      cx = f.x; w = f.w * (rapporto > 0.5 ? 0.7 : 1.9); h = w * rapporto; y = f.y - busto * 0.16 - h / 2;
+      break;
+    }
+    default: {
+      const t = c.testa || { x: s.x, y: s.y - busto * 0.42, w: s.w * 0.45 };
+      const p = c.polso || { x: s.x + s.w * 0.76, y: f.y };
+      const alto = (hMax, wMax) => { h = Math.min(hMax, wMax * rapporto); w = h / rapporto; };
+      switch (postoDi(capo)) {
+        case 'testa': cx = t.x; alto(t.w * 1.6, t.w * 1.75); y = t.y - t.w * 0.45 - h * 0.85; break;
+        case 'occhi': cx = t.x; alto(t.w * 0.8, t.w * 1.15); y = t.y - t.w * 0.25 - h / 2; break;
+        case 'collo': alto(busto * 0.95, s.w * 0.6); y = s.y - busto * 0.14; break;
+        case 'polso': cx = p.x; alto(s.w * 0.42, s.w * 0.24); y = p.y - h * 0.7; break;
+        case 'mano': cx = p.x; alto(busto * 0.6, s.w * 0.75); y = p.y; break;
+        default: w = s.w * 0.7; h = w * rapporto; y = s.y - h * 0.3;
+      }
+    }
   }
   const a = capo.aggiusta || { dx: 0, dy: 0, s: 1, l: 1 };
   const W2 = w * a.s * a.l, H2 = h * a.s;

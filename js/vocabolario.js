@@ -31,7 +31,7 @@ export const VOCI = [
   ['scarpe', 'Sandali', 'mp'],
   ['accessorio', 'Cappellino', 'm'],
   ['accessorio', 'Berretto', 'm'],
-  ['accessorio', 'Cintura', 'f'],
+  ['cintura', 'Cintura', 'f'],
   ['accessorio', 'Orologio', 'm'],
   ['accessorio', 'Sciarpa', 'f'],
   ['accessorio', 'Occhiali da sole', 'mp'],

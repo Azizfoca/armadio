@@ -4,8 +4,19 @@ const LIB_SFONDO = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5
 const LIB_POSA = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODELLO_POSA = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 
+// Alcuni browser aprono certe foto (HEIC, WebP…) solo come immagine normale: secondo tentativo.
+async function apriFoto(blob) {
+  try { return await createImageBitmap(blob, { imageOrientation: 'from-image' }); } catch { /* prova sotto */ }
+  const img = new Image(), u = URL.createObjectURL(blob);
+  try {
+    img.src = u;
+    await img.decode();
+    return await createImageBitmap(img);
+  } finally { URL.revokeObjectURL(u); }
+}
+
 export async function inCanvas(blob, max = 1200) {
-  const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  const bmp = await apriFoto(blob);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * k);
@@ -16,9 +27,10 @@ export async function inCanvas(blob, max = 1200) {
 
 export const inBlob = (c, tipo = 'image/png') => new Promise(ok => c.toBlob(ok, tipo, 0.9));
 
-export async function sfondoAI(blob) {
+export async function sfondoAI(blob, progresso) {
   const { removeBackground } = await import(LIB_SFONDO);
-  return removeBackground(blob, { model: 'isnet_fp16', output: { format: 'image/png' } });
+  return removeBackground(blob, { model: 'isnet_fp16', output: { format: 'image/png' },
+    progress: (k, fatti, tot) => { if (k.startsWith('fetch') && tot) progresso?.(Math.floor(fatti / tot * 100)); } });
 }
 
 // Alternativa senza AI: cancella partendo dai bordi i pixel simili allo sfondo.
@@ -117,5 +129,9 @@ export async function trovaCorpo(blob) {
     y: (p[a].y + p[b].y) / 2,
     w: Math.abs(p[a].x - p[b].x)
   });
-  return { spalle: medio(11, 12), fianchi: medio(23, 24), caviglie: medio(27, 28) };
+  const punti = { spalle: medio(11, 12), fianchi: medio(23, 24), caviglie: medio(27, 28) };
+  // Testa (naso e orecchie) e polso sinistro, per cappelli, occhiali e orologi.
+  if (Math.abs(p[7].x - p[8].x) > 0.01) punti.testa = { x: p[0].x, y: p[0].y, w: Math.abs(p[7].x - p[8].x) };
+  if ((p[15].visibility ?? 1) > 0.5) punti.polso = { x: p[15].x, y: p[15].y, w: 0 };
+  return punti;
 }

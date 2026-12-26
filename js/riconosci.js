@@ -4,38 +4,57 @@ import { inCanvas } from './immagini.js';
 import { coloreDi } from './colore.js';
 import { VOCI, VETTORI } from './vocabolario.js';
 
-const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1';
-const MODELLO = 'Marqo/marqo-fashionSigLIP';
 export const PESO = 'circa 60 MB';
 
 // Acceso dopo la prima volta che la persona lo chiede: prima non si scarica nulla.
 export const acceso = () => { try { return localStorage.getItem('consigli') === 'si'; } catch { return false; } };
 const accendi = () => { try { localStorage.setItem('consigli', 'si'); } catch { /* lo richiederà */ } };
 
-let pronto;
-function carica(progresso) {
-  return pronto ||= (async () => {
-    const T = await import(LIB);
-    const fatti = {};
-    const progress_callback = p => {
-      if (p.status !== 'progress' || !p.total) return;
-      fatti[p.file] = [p.loaded, p.total];
-      const [a, b] = Object.values(fatti).reduce((s, [x, y]) => [s[0] + x, s[1] + y], [0, 0]);
-      if (b > 1e6) progresso?.(Math.min(99, Math.floor(a / b * 100)));
-    };
-    const [prepara, vista] = await Promise.all([
-      T.AutoProcessor.from_pretrained(MODELLO, { progress_callback }),
-      T.SiglipVisionModel.from_pretrained(MODELLO, { dtype: 'q4', progress_callback })]);
-    accendi();
-    return { T, prepara, vista };
-  })().catch(e => { pronto = null; throw e; });
+let lavoratore, numero = 0, senza = false;
+const attese = new Map();
+// Ferma tutto e libera la memoria, anche a metà di uno scaricamento.
+export function libera(motivo = 'fermato') {
+  lavoratore?.terminate();
+  lavoratore = null;
+  for (const [, a] of attese) a.ko(new Error(motivo));
+  attese.clear();
 }
 
-// Libera la memoria prima di altri lavori pesanti, come togliere lo sfondo a tante foto.
-export async function libera() {
-  const p = pronto;
-  pronto = null;
-  try { await (await p)?.vista.dispose(); } catch { /* non era caricato */ }
+function avvia() {
+  const l = new Worker(new URL('./lavoratore.js?v=12', import.meta.url), { type: 'module' });
+  let partito = false;
+  l.onmessage = ({ data: d }) => {
+    partito = true;
+    if (d.progresso !== undefined) for (const [, a] of attese) a.progresso?.(d.progresso);
+    const a = attese.get(d.id);
+    if (!a) return;
+    attese.delete(d.id);
+    if (d.errore) a.ko(new Error(d.errore)); else a.ok(d.vettore);
+  };
+  l.onerror = e => { e.preventDefault?.(); if (!partito) senza = true; libera(senza ? 'senza processo' : e.message || 'fermato'); };
+  return l;
+}
+
+async function calcola(img, progresso) {
+  if (!senza) {
+    try {
+      lavoratore ||= avvia();
+      const v = await new Promise((ok, ko) => {
+        const id = ++numero;
+        attese.set(id, { ok, ko, progresso });
+        lavoratore.postMessage({ id, pixel: img.data.buffer, w: img.width, h: img.height });
+      });
+      accendi();
+      return v;
+    } catch (e) {
+      if (typeof Worker === 'undefined') senza = true;
+      if (!senza) throw e;
+    }
+  }
+  // Alcuni browser non permettono processi a parte: più lento, ma funziona.
+  const v = await (await import('./modello.js')).vettoreDi(img.data.buffer, img.width, img.height, progresso);
+  accendi();
+  return v;
 }
 
 let testi;
@@ -58,7 +77,7 @@ async function suBianco(blob) {
   x.globalCompositeOperation = 'destination-over';
   x.fillStyle = '#fff';
   x.fillRect(0, 0, c.width, c.height);
-  return c;
+  return x.getImageData(0, 0, c.width, c.height);
 }
 
 export async function colore(blob) {
@@ -71,9 +90,7 @@ let coda = Promise.resolve();
 export function consiglia(blob, progresso) {
   const lavoro = coda.then(async () => {
     const tinta = await colore(blob);
-    const { T, prepara, vista } = await carica(progresso);
-    const { image_embeds: e } = await vista(await prepara(T.RawImage.fromCanvas(await suBianco(blob))));
-    const v = e.data, lungo = Math.hypot(...v);
+    const v = await calcola(await suBianco(blob), progresso), lungo = Math.hypot(...v);
     const punti = vettori().map((t, i) => t.reduce((s, x, k) => s + x * v[k], 0) / lungo * 100);
     const max = Math.max(...punti), tipi = {};
     punti.forEach((p, i) => {
